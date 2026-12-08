@@ -7,12 +7,11 @@
   <!-- Google Fonts & FontAwesome Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <!-- SheetJS (xlsx) untuk Impor & Ekspor Excel Murni di Client-Side -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <!-- Supabase JS Client v2 & JSZip untuk Impor/Template Word (.docx) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- JSZip untuk Impor/Template Word (.docx) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- MathJax 3 untuk Render Math Equation (LaTeX) dari Word & Editor -->
   <script>
@@ -699,13 +698,57 @@
       break-inside: avoid;
     }
 
+    /* Dukungan Tulisan Arab (RTL & Harakat) */
+    .arabic-text, [dir="rtl"] {
+      direction: rtl;
+      unicode-bidi: isolate;
+      font-family: 'Noto Naskh Arabic', 'Amiri', 'Traditional Arabic', serif !important;
+      font-size: 1.18em;
+      line-height: 2.05 !important;
+    }
+    .arabic-inline {
+      direction: rtl;
+      unicode-bidi: isolate;
+      font-family: 'Noto Naskh Arabic', 'Amiri', 'Traditional Arabic', serif !important;
+      font-size: 1.16em;
+      line-height: 1.95;
+    }
+
+    /* Penempatan Gambar Soal Fleksibel */
+    .q-layout-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .q-layout-wrap.pos-top { flex-direction: column-reverse; }
+    .q-layout-wrap.pos-left { flex-direction: row-reverse; align-items: flex-start; gap: 18px; }
+    .q-layout-wrap.pos-right { flex-direction: row; align-items: flex-start; gap: 18px; }
+    .q-layout-wrap.pos-left .q-layout-img,
+    .q-layout-wrap.pos-right .q-layout-img { flex: 0 0 38%; max-width: 38%; }
+    .q-layout-wrap.pos-left .q-layout-txt,
+    .q-layout-wrap.pos-right .q-layout-txt { flex: 1; min-width: 0; }
+    @media (max-width: 768px) {
+      .q-layout-wrap.pos-left, .q-layout-wrap.pos-right { flex-direction: column; }
+      .q-layout-wrap.pos-left .q-layout-img,
+      .q-layout-wrap.pos-right .q-layout-img { max-width: 100%; flex: auto; }
+    }
+
+    .print-only-signature { display: none; }
+
     @media print {
+      .final-grade-print { font-weight: 800 !important; color: #000 !important; font-size: 12.5px !important; }
       .sidebar, .topbar, .no-print, #toastContainer, #loadingOverlay {
         display: none !important;
       }
       .main-area { margin-left: 0 !important; }
-      body { background: #fff !important; }
-      .card { box-shadow: none !important; border: 1px solid #000 !important; }
+      .content-container { padding: 0 !important; max-width: 100% !important; }
+      body { background: #fff !important; font-size: 11.5px !important; }
+      .card { box-shadow: none !important; border: 1px solid #000 !important; padding: 12px !important; margin-bottom: 12px !important; }
+      .table-responsive { overflow: visible !important; border: none !important; }
+      table.data-table { width: 100% !important; font-size: 11px !important; border-collapse: collapse !important; }
+      table.data-table th, table.data-table td {
+        padding: 5px 6px !important;
+        border: 1px solid #334155 !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+      }
+      .print-only-signature { display: flex !important; justify-content: space-between; margin-top: 24px; font-size: 11.5px; page-break-inside: avoid; }
       body.printing-custom-area * { visibility: hidden !important; }
       body.printing-custom-area #printArea,
       body.printing-custom-area #printArea * { visibility: visible !important; }
@@ -1317,6 +1360,7 @@
                     <th>Jadwal Pelaksanaan</th>
                     <th>Durasi & Soal</th>
                     <th>Token</th>
+                    <th>Link Ujian</th>
                     <th>KKM & Publikasi</th>
                     <th>Status</th>
                     <th style="width:190px;">Aksi</th>
@@ -1345,6 +1389,8 @@
               <button class="btn btn-outline" onclick="window.print()">
                 <i class="fa-solid fa-print"></i> Cetak Laporan / PDF
               </button>
+              <button class="btn btn-danger admin-only-action" onclick="clearSelectedExamReport()"><i class="fa-solid fa-trash"></i> Hapus Laporan Ujian Ini</button>
+              <button class="btn btn-danger admin-only-action" onclick="clearAllExamReports()"><i class="fa-solid fa-trash-can"></i> Hapus Semua Laporan</button>
             </div>
           </div>
 
@@ -1416,6 +1462,20 @@
                   </thead>
                   <tbody id="resultsReportTableBody"></tbody>
                 </table>
+              </div>
+              <div class="print-only-signature">
+                <div style="text-align:center; width:230px;">
+                  <div>Mengetahui,</div>
+                  <div>Kepala Sekolah</div>
+                  <div style="height:52px;"></div>
+                  <div><strong id="printRepPrincipalName">-</strong></div>
+                  <div id="printRepPrincipalNip">NIP. -</div>
+                </div>
+                <div style="text-align:center; width:230px;">
+                  <div>Guru Mata Pelajaran,</div>
+                  <div style="height:68px;"></div>
+                  <div><strong id="printRepTeacherName">-</strong></div>
+                </div>
               </div>
             </div>
           </div>
@@ -1542,9 +1602,12 @@
               <h1>Monitoring Ujian, Deteksi Kecurangan & Reset Login</h1>
               <p>Pantau peserta yang berpindah tab/keluar browser secara real-time dan lakukan reset login jika peserta terkunci.</p>
             </div>
-            <button class="btn btn-primary" onclick="loadMonitoringData()">
-              <i class="fa-solid fa-arrows-rotate"></i> Muat Ulang Monitoring
-            </button>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <button class="btn btn-primary" onclick="loadMonitoringData()">
+                <i class="fa-solid fa-arrows-rotate"></i> Muat Ulang Monitoring
+              </button>
+              <button class="btn btn-outline admin-only-action" onclick="clearAllLoginHistory()"><i class="fa-solid fa-eraser"></i> Bersihkan Riwayat Login</button>
+            </div>
           </div>
           <div class="card">
             <div class="toolbar-filter">
@@ -1591,6 +1654,15 @@
                   <option value="">-- Semua Kelas --</option>
                 </select>
               </div>
+              <div class="form-group">
+                <label>Pilih Ujian untuk Link Kartu (opsional)</label>
+                <select id="printCardExamSelect" class="form-control">
+                  <option value="">-- Tidak menampilkan link --</option>
+                </select>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;">
+                <input type="checkbox" id="printCardResetPassword"> Buat &amp; tampilkan password baru untuk kelas terpilih
+              </label>
               <button class="btn btn-primary btn-block" onclick="generateExamCardsPreview()">
                 <i class="fa-solid fa-eye"></i> Tampilkan Preview Kartu Peserta
               </button>
@@ -1705,7 +1777,7 @@
           <i class="fa-solid fa-triangle-exclamation"></i> Peringatan Pindah Tab: <span id="cheatBadgeCount">0</span>x
         </div>
         <div id="autoSaveIndicator" style="font-size:12px; background:rgba(255,255,255,0.14); padding:6px 12px; border-radius:8px;">
-          <i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis
+          <i class="fa-solid fa-circle-check"></i> Jawaban Tersimpan Otomatis
         </div>
         <div class="exam-timer-box">
           <i class="fa-regular fa-clock"></i>
@@ -1855,56 +1927,134 @@
     /**
      * Format teks soal dengan dukungan tag aman (<b>, <i>, <u>, <br>, <ul>, <ol>, <li>)
      */
+    function hasArabicText(str) {
+      return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(String(str || ''));
+    }
+
     function formatRichText(str) {
       if (!str) return '';
       let escaped = escapeHtml(str);
-      // Izinkan tag pemformatan dasar tebal, miring, garis bawah, dan daftar
       escaped = escaped
-        .replace(/&lt;b&gt;(.*?)&lt;\/b&gt;/gi, '<b>$1</b>')
-        .replace(/&lt;strong&gt;(.*?)&lt;\/strong&gt;/gi, '<strong>$1</strong>')
-        .replace(/&lt;i&gt;(.*?)&lt;\/i&gt;/gi, '<i>$1</i>')
-        .replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/gi, '<u>$1</u>')
+        .replace(/&lt;(b|strong|i|em|u|s)&gt;/gi, '<$1>')
+        .replace(/&lt;\/(b|strong|i|em|u|s)&gt;/gi, '</$1>')
         .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
-        .replace(/&lt;ul&gt;([\s\S]*?)&lt;\/ul&gt;/gi, '<ul style="padding-left:20px;">$1</ul>')
-        .replace(/&lt;ol&gt;([\s\S]*?)&lt;\/ol&gt;/gi, '<ol style="padding-left:20px;">$1</ol>')
-        .replace(/&lt;li&gt;([\s\S]*?)&lt;\/li&gt;/gi, '<li>$1</li>');
-      return escaped;
+        .replace(/&lt;(ul|ol)&gt;/gi, '<$1 style="padding-left:20px;">')
+        .replace(/&lt;\/(ul|ol|li)&gt;/gi, '</$1>')
+        .replace(/&lt;li&gt;/gi, '<li>')
+        .replace(/&lt;div\s+dir=&quot;(rtl|ltr|auto)&quot;(?:\s+class=&quot;(arabic-text)&quot;)?(?:\s+style=&quot;text-align:(left|center|right|justify);?&quot;)?&gt;/gi, (m, dir, cls, align) => {
+          const cAttr = cls ? ` class="${cls}"` : (dir === 'rtl' ? ' class="arabic-text"' : '');
+          const sAttr = align ? ` style="text-align:${align};"` : '';
+          return `<div dir="${dir}"${cAttr}${sAttr}>`;
+        })
+        .replace(/&lt;span\s+dir=&quot;(rtl|ltr|auto)&quot;(?:\s+class=&quot;(arabic-inline|arabic-text)&quot;)?&gt;/gi, '<span dir="$1" class="arabic-inline">')
+        .replace(/&lt;\/span&gt;/gi, '</span>')
+        .replace(/&lt;div style=&quot;text-align:(left|center|right|justify);?&quot;&gt;/gi, '<div style="text-align:$1;">')
+        .replace(/&lt;p style=&quot;text-align:(left|center|right|justify);?&quot;&gt;/gi, '<p style="text-align:$1;">')
+        .replace(/&lt;\/(div|p)&gt;/gi, '</$1>');
+      escaped = escaped.replace(/&lt;img\s+src=&quot;([^&]*?)&quot;\s*(?:alt=&quot;([^&]*?)&quot;\s*)?\/?&gt;/gi, (m, src, alt='') => {
+        const safe = /^(https?:\/\/|uploads\/)/i.test(src) ? src : '';
+        return safe ? `<img src="${safe}" alt="${alt}" style="max-width:100%;height:auto;display:inline-block;vertical-align:middle;">` : '';
+      });
+      return escaped.replace(/\n/g, '<br>');
     }
 
-    /* ================= KONFIGURASI SUPABASE (WAJIB DIISI) ================= */
+    function renderQuestionWithImagePosition(qText, qImgUrl, imgPos = 'bottom', imgStyle = '') {
+      const pos = ['top', 'bottom', 'left', 'right'].includes(String(imgPos || '').toLowerCase()) ? String(imgPos).toLowerCase() : 'bottom';
+      const isAr = hasArabicText(qText);
+      const txtHtml = `<div class="q-layout-txt ${isAr ? 'arabic-text' : ''}" dir="auto">${formatRichText(qText) || ''}</div>`;
+      if (!qImgUrl) return txtHtml;
+      const imgHtml = `<div class="q-layout-img"><img src="${escapeHtml(qImgUrl)}" alt="Gambar Soal" class="q-image-preview" ${imgStyle ? `style="${imgStyle}"` : ''}></div>`;
+      return `<div class="q-layout-wrap pos-${pos}">${txtHtml}${imgHtml}</div>`;
+    }
+
+    function insertQuestionHtml(html) {
+      const el = document.getElementById('mdlQText');
+      if (!el) return;
+      const a = el.selectionStart, b = el.selectionEnd;
+      el.value = el.value.substring(0, a) + html + el.value.substring(b);
+      el.focus(); updateRealtimeQuestionPreview();
+    }
+    function insertQuestionImageInline() {
+      const url = prompt('Masukkan URL gambar (https://...) untuk disisipkan pada posisi kursor:');
+      if (!url) return;
+      if (!/^(https?:\/\/|uploads\/)/i.test(url)) { showToast('URL harus diawali http(s):// atau uploads/.', 'warning'); return; }
+      insertQuestionHtml(`<img src="${url}" alt="Gambar soal">`);
+    }
+    function wrapQuestionAlignment(align) {
+      const el = document.getElementById('mdlQText');
+      const selected = el.value.substring(el.selectionStart, el.selectionEnd) || 'Tulis paragraf di sini';
+      insertQuestionHtml(`<div style="text-align:${align}">${selected}</div>`);
+    }
+    function wrapQuestionArabicRtl() {
+      const el = document.getElementById('mdlQText');
+      if (!el) return;
+      const selected = el.value.substring(el.selectionStart, el.selectionEnd) || 'اكتب النص العربي هنا';
+      insertQuestionHtml(`<div dir="rtl" class="arabic-text" style="text-align:right">${selected}</div>`);
+    }
+
+    /* ================= KONFIGURASI SUPABASE (WAJIB DIISI SEBELUM UPLOAD KE GITHUB) ================= */
     const SUPABASE_CONFIG = {
-      URL: 'hhttps://uasuknazzoxwfzjuroai.supabase.co',
-      ANON_KEY: 'sb_publishable_C7i8zmCz5AoGOPrPfd1Vrg_RcJfQERP',
-      BUCKET: 'cbt-assets'
+      url: 'https://ogxdbzbhjdulkxbiqsui.supabase.co',      // Ganti dengan Project URL Supabase Anda
+      anonKey: 'sb_publishable_b-DFvfVAA9rsLieKN0znEQ_jCPe2ZSE',       // Ganti dengan anon public key Supabase Anda
+      bucket: 'cbt-assets'
     };
 
-    let _sbClient = null;
-    function getSupabaseClient() {
-      if (_sbClient) return _sbClient;
-      if (!SUPABASE_CONFIG.URL || SUPABASE_CONFIG.URL.includes('YOUR_PROJECT_ID') || !SUPABASE_CONFIG.ANON_KEY || SUPABASE_CONFIG.ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY')) {
-        throw new Error('Konfigurasi Supabase belum diisi! Buka index.html lalu isi SUPABASE_CONFIG.URL dan SUPABASE_CONFIG.ANON_KEY dari Dashboard Supabase Anda.');
+    function getSupabaseConfig() {
+      const url = (SUPABASE_CONFIG.url || '').replace(/\/+$/, '');
+      const key = (SUPABASE_CONFIG.anonKey || '').trim();
+      if (!url || url.includes('PROYEK_ANDA') || !key || key.includes('GANTI_ANON')) {
+        throw new Error('Konfigurasi SUPABASE_CONFIG di index.html belum diisi dengan Project URL dan Anon Key Supabase Anda.');
       }
-      _sbClient = window.supabase.createClient(SUPABASE_CONFIG.URL, SUPABASE_CONFIG.ANON_KEY);
-      return _sbClient;
+      return { url, key, bucket: SUPABASE_CONFIG.bucket || 'cbt-assets' };
     }
 
-    async function uploadBinaryToSupabaseStorage(uint8Arr, mimeType, prefix = 'img_') {
-      const sb = getSupabaseClient();
-      const ext = (mimeType && mimeType.includes('png')) ? 'png' : ((mimeType && mimeType.includes('gif')) ? 'gif' : 'jpg');
-      const filePath = `${prefix}${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const blob = new Blob([uint8Arr], { type: mimeType || 'image/png' });
-      const { error } = await sb.storage.from(SUPABASE_CONFIG.BUCKET).upload(filePath, blob, { upsert: true });
-      if (error) throw new Error('Gagal upload gambar ke Supabase Storage: ' + error.message);
-      const { data } = sb.storage.from(SUPABASE_CONFIG.BUCKET).getPublicUrl(filePath);
-      return data.publicUrl;
+    async function callSupabaseRpc(action, args = []) {
+      const cfg = getSupabaseConfig();
+      const resp = await fetch(`${cfg.url}/rest/v1/rpc/cbt_api`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        },
+        body: JSON.stringify({ p_action: action, p_args: args || [] })
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${errTxt.substring(0, 200)}`);
+      }
+      return await resp.json();
     }
 
-    async function uploadBase64ToSupabaseStorage(base64Str, mimeType, prefix = 'img_') {
-      const clean = String(base64Str).replace(/^data:image\/\w+;base64,/, '');
+    async function uploadBinaryToSupabase(uint8Arr, mimeType = 'image/png', prefix = 'img_') {
+      const cfg = getSupabaseConfig();
+      const ext = /png/i.test(mimeType) ? 'png' : (/gif/i.test(mimeType) ? 'gif' : (/webp/i.test(mimeType) ? 'webp' : 'jpg'));
+      const fname = `${prefix}${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`;
+      const resp = await fetch(`${cfg.url}/storage/v1/object/${cfg.bucket}/${fname}`, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': mimeType || 'image/png',
+          'x-upsert': 'true'
+        },
+        body: new Blob([uint8Arr], { type: mimeType || 'image/png' })
+      });
+      if (!resp.ok) throw new Error('Gagal mengunggah gambar ke Supabase Storage (cbt-assets).');
+      return `${cfg.url}/storage/v1/object/public/${cfg.bucket}/${fname}`;
+    }
+
+    async function uploadBase64ToSupabase(base64Str, mimeType = 'image/png', prefix = 'img_') {
+      const clean = String(base64Str || '').replace(/^data:.*;base64,/, '');
       const binStr = atob(clean);
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-      return await uploadBinaryToSupabaseStorage(bytes, mimeType, prefix);
+      return await uploadBinaryToSupabase(bytes, mimeType, prefix);
+    }
+
+    // Alias kompatibilitas untuk parser Word client-side
+    async function uploadBinaryToDriveGAS(uint8Arr, mimeType, prefix = 'img_') {
+      return await uploadBinaryToSupabase(uint8Arr, mimeType, prefix);
     }
 
     /* --- GENERATOR TEMPLATE WORD (.DOCX) CLIENT-SIDE (JSZIP) --- */
@@ -1937,12 +2087,29 @@
         'SOAL: Jelaskan perbedaan besaran pokok dan besaran turunan beserta contohnya!',
         'PEMBAHASAN: Koreksi manual oleh guru.'
       ];
-      const escXml = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-      const bodyXml = lines.map(l => `<w:p><w:r><w:t xml:space="preserve">${escXml(l)}</w:t></w:r></w:p>`).join('');
+      const escXml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const bodyXml = lines.map(l => '<w:p><w:r><w:t xml:space="preserve">' + escXml(l) + '</w:t></w:r></w:p>').join('');
       const zip = new JSZip();
-      zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-      zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-      zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${bodyXml}</w:body></w:document>`);
+      const xh = '\x3c?xml version="1.0" encoding="UTF-8"?\x3e';
+      const xhs = '\x3c?xml version="1.0" encoding="UTF-8" standalone="yes"?\x3e';
+      const ct = [
+        xh,
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+        '<Default Extension="xml" ContentType="application/xml"/>',
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
+        '</Types>'
+      ].join('');
+      const rl = [
+        xh,
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>',
+        '</Relationships>'
+      ].join('');
+      const doc = xhs + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + bodyXml + '</w:body></w:document>';
+      zip.file('[Content_Types].xml', ct);
+      zip.file('_rels/.rels', rl);
+      zip.file('word/document.xml', doc);
       const b64 = await zip.generateAsync({ type: 'base64' });
       return { success: true, fileName: 'Template_Soal_CBT_Pro.docx', base64Docx: b64 };
     }
@@ -2007,7 +2174,7 @@
             if (mFile) {
               const bytes = await mFile.async('uint8array');
               const mime = target.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-              relMap[id] = await uploadBinaryToSupabaseStorage(bytes, mime, 'word_img_');
+              relMap[id] = await uploadBinaryToDriveGAS(bytes, mime, 'word_img_');
             }
           }
         }
@@ -2127,7 +2294,6 @@
     async function callBackend(funcName, args = [], loadingMsg = 'Memuat data...') {
       if (loadingMsg) showLoading(loadingMsg);
       try {
-        // 1. Fitur Word Template & Impor Word diproses langsung di browser + Supabase Storage
         if (funcName === 'generateOfficialWordTemplate') {
           const res = await generateOfficialWordTemplateClient();
           if (loadingMsg) hideLoading();
@@ -2139,37 +2305,33 @@
           return res;
         }
 
-        // 2. Upload gambar Base64 ke Supabase Storage sebelum dikirim ke RPC database
-        const cleanArgs = JSON.parse(JSON.stringify(args || []));
-        if (funcName === 'saveSchoolSettings' && cleanArgs[1] && cleanArgs[1].logoBase64) {
-          cleanArgs[1].SCHOOL_LOGO = await uploadBase64ToSupabaseStorage(cleanArgs[1].logoBase64, cleanArgs[1].logoMimeType, 'school_logo_');
-          delete cleanArgs[1].logoBase64;
+        // Upload gambar Base64 langsung ke Supabase Storage sebelum memanggil RPC
+        if (funcName === 'saveSchoolSettings' && args[1] && args[1].logoBase64) {
+          args[1].SCHOOL_LOGO = await uploadBase64ToSupabase(args[1].logoBase64, args[1].logoMimeType || 'image/png', 'school_logo_');
+          delete args[1].logoBase64; delete args[1].logoMimeType;
         }
-        if (funcName === 'saveQuestionItem' && cleanArgs[1]) {
-          if (cleanArgs[1].questionImageBase64) {
-            cleanArgs[1].QuestionImageURL = await uploadBase64ToSupabaseStorage(cleanArgs[1].questionImageBase64, cleanArgs[1].questionImageMime, 'q_img_');
-            delete cleanArgs[1].questionImageBase64;
+        if (funcName === 'saveQuestionItem' && args[1]) {
+          if (args[1].questionImageBase64) {
+            args[1].QuestionImageURL = await uploadBase64ToSupabase(args[1].questionImageBase64, args[1].questionImageMime || 'image/png', 'q_img_');
+            delete args[1].questionImageBase64; delete args[1].questionImageMime;
           }
-          if (Array.isArray(cleanArgs[1].Options)) {
-            for (const o of cleanArgs[1].Options) {
+          if (Array.isArray(args[1].Options)) {
+            for (const o of args[1].Options) {
               if (o.imageBase64) {
-                o.OptionImageURL = await uploadBase64ToSupabaseStorage(o.imageBase64, o.imageMime, 'opt_img_');
-                delete o.imageBase64;
+                o.OptionImageURL = await uploadBase64ToSupabase(o.imageBase64, o.imageMime || 'image/png', 'opt_');
+                delete o.imageBase64; delete o.imageMime;
               }
             }
           }
         }
 
-        // 3. Panggil PostgreSQL RPC cbt_api() di Supabase
-        const sb = getSupabaseClient();
-        const { data, error } = await sb.rpc('cbt_api', { p_action: funcName, p_args: cleanArgs });
-        if (error) throw new Error(error.message);
+        const res = await callSupabaseRpc(funcName, args);
         if (loadingMsg) hideLoading();
-        return data;
+        return res;
       } catch (err) {
         if (loadingMsg) hideLoading();
         const msg = (err && err.message) ? err.message : String(err);
-        showToast(msg, 'error');
+        showToast('Error Server Supabase: ' + msg, 'error');
         throw err;
       }
     }
@@ -2298,6 +2460,9 @@
         document.querySelectorAll('.sidebar-nav .nav-section-label').forEach(lbl => {
           if (lbl.textContent.trim() === 'Data Master') lbl.classList.toggle('hidden', !isAdmin);
         });
+        document.querySelectorAll('.admin-only-action').forEach(el => {
+          el.classList.toggle('hidden', !isAdmin);
+        });
         switchTeacherTab('tabDashboard');
         refreshTeacherData();
       } else {
@@ -2401,6 +2566,9 @@
 
       const cardCls = document.getElementById('printCardClassSelect');
       if (cardCls) cardCls.innerHTML = clsFilter.innerHTML;
+      const cardEx = document.getElementById('printCardExamSelect');
+      if (cardEx) cardEx.innerHTML = '<option value="">-- Tidak menampilkan link --</option>' +
+        STATE.master.exams.map(ex => `<option value="${ex.ExamID}">${escapeHtml(ex.ExamTitle)} (${escapeHtml(ex.ExamDate)})</option>`).join('');
 
       const attCls = document.getElementById('printAttClassSelect');
       if (attCls) attCls.innerHTML = clsFilter.innerHTML;
@@ -2882,8 +3050,11 @@
       const subjOpts = STATE.master.subjects.map(s =>
         `<option value="${s.SubjectID}" ${String(b.SubjectID) === String(s.SubjectID) ? 'selected' : ''}>${escapeHtml(s.SubjectName)}</option>`
       ).join('');
-      const tchOpts = STATE.master.teachers.map(t =>
-        `<option value="${t.TeacherID}" ${String(b.TeacherID) === String(t.TeacherID) ? 'selected' : ''}>${escapeHtml(t.FullName)}</option>`
+      const tchList = (STATE.master.teachers && STATE.master.teachers.length > 0)
+        ? STATE.master.teachers
+        : [{ TeacherID: STATE.session.RefID, FullName: STATE.session.FullName }];
+      const tchOpts = tchList.map(t =>
+        `<option value="${t.TeacherID}" ${String(b.TeacherID || STATE.session.RefID) === String(t.TeacherID) ? 'selected' : ''}>${escapeHtml(t.FullName)}</option>`
       ).join('');
 
       const body = `
@@ -2988,12 +3159,12 @@
             </td>
             <td><span class="badge badge-blue">${escapeHtml(q.QuestionType)}</span></td>
             <td style="max-width:360px;">
-              <div>${formatRichText(q.QuestionText)}</div>
+              <div dir="auto" class="${hasArabicText(q.QuestionText) ? 'arabic-text' : ''}">${formatRichText(q.QuestionText)}</div>
               ${imgThumb}
             </td>
             <td><span class="badge badge-green">${escapeHtml(keyDisplay)}</span></td>
             <td>
-              <div>Bobot: <strong>${q.Weight}</strong></div>
+              <div>Skor Maksimal: <strong>${q.QuestionType === 'ESSAY' ? 'Manual' : q.Weight}</strong></div>
               <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(q.Difficulty)}</div>
             </td>
             <td>
@@ -3034,6 +3205,7 @@
         ScoringMode: 'PARTIAL',
         QuestionText: '',
         QuestionImageURL: '',
+        ImagePosition: 'bottom',
         Discussion: '',
         Options: [
           { OptionLabel: 'A', OptionText: '', OptionImageURL: '', PairText: '', IsCorrect: 'TRUE' },
@@ -3072,7 +3244,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Bobot Nilai Soal *</label>
+            <label>Skor Maksimal Soal *</label>
             <input type="number" step="0.5" min="0.5" id="mdlQWeight" class="form-control" value="${q.Weight || 1}">
           </div>
         </div>
@@ -3095,9 +3267,15 @@
               <button type="button" class="btn btn-outline btn-sm" onclick="insertFormatTag('mdlQText','\\(\\frac{','}{b}\\)')" title="Sisipkan Pecahan LaTeX">a/b</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="insertFormatTag('mdlQText','\\(','^{2}\\)')" title="Sisipkan Pangkat LaTeX">x&sup2;</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="insertFormatTag('mdlQText','\\(\\sqrt{','}\\)')" title="Sisipkan Akar LaTeX">&radic;x</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="wrapQuestionAlignment('left')" title="Rata Kiri">Kiri</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="wrapQuestionAlignment('center')" title="Rata Tengah">Tengah</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="wrapQuestionAlignment('right')" title="Rata Kanan">Kanan</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="wrapQuestionAlignment('justify')" title="Rata Kanan-Kiri">Justify</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="wrapQuestionArabicRtl()" title="Sisipkan Blok Teks Arab (RTL)" style="font-weight:700;">عربي (RTL)</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="insertQuestionImageInline()"><i class="fa-regular fa-image"></i> Gambar inline</button>
             </div>
           </div>
-          <textarea id="mdlQText" class="form-control" rows="4" oninput="updateRealtimeQuestionPreview()" placeholder="Tuliskan teks soal di sini... Mendukung rumus LaTeX seperti \(x^2 + \frac{1}{2}\)">${escapeHtml(q.QuestionText || '')}</textarea>
+          <textarea id="mdlQText" class="form-control" rows="4" dir="auto" oninput="updateRealtimeQuestionPreview()" placeholder="Tuliskan teks soal di sini... Mendukung rumus LaTeX seperti \\(x^2 + \\frac{1}{2}\\)">${escapeHtml(q.QuestionText || '')}</textarea>
         </div>
 
         <div class="form-grid" style="align-items:end; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border); margin-bottom:16px;">
@@ -3108,6 +3286,15 @@
           <div class="form-group" style="margin:0;">
             <label>Upload Gambar Soal ke Supabase Storage</label>
             <input type="file" id="mdlQImageFile" class="form-control" accept="image/*">
+          </div>
+                  <div class="form-group" style="margin:0;">
+            <label>Posisi Gambar Soal Utama</label>
+            <select id="mdlQImagePosition" class="form-control" onchange="updateRealtimeQuestionPreview()">
+              <option value="bottom" ${(q.ImagePosition || 'bottom') === 'bottom' ? 'selected' : ''}>Di Bawah Teks Soal</option>
+              <option value="top" ${q.ImagePosition === 'top' ? 'selected' : ''}>Di Atas Teks Soal</option>
+              <option value="left" ${q.ImagePosition === 'left' ? 'selected' : ''}>Di Samping Kiri Teks</option>
+              <option value="right" ${q.ImagePosition === 'right' ? 'selected' : ''}>Di Samping Kanan Teks</option>
+            </select>
           </div>
         </div>
 
@@ -3179,6 +3366,37 @@
         ];
       }
       renderEditorOptionsRows();
+    }
+
+    function setOptionAlignment(btn, align) {
+      const rowEl = btn && btn.closest ? btn.closest('.editor-opt-row') : null;
+      const field = rowEl ? rowEl.querySelector('.opt-text-input') : null;
+      if (!field) return;
+      field.style.textAlign = align;
+      const isRtl = /^<div dir="rtl"/i.test(field.value);
+      const plain = field.value.replace(/^<div[^>]*>/i, '').replace(/<\/div>$/i, '');
+      field.value = isRtl
+        ? `<div dir="rtl" class="arabic-text" style="text-align:${align}">${plain}</div>`
+        : `<div style="text-align:${align}">${plain}</div>`;
+      updateRealtimeQuestionPreview();
+    }
+
+    function toggleOptionArabicRtl(btn) {
+      const rowEl = btn && btn.closest ? btn.closest('.editor-opt-row') : null;
+      const field = rowEl ? rowEl.querySelector('.opt-text-input') : null;
+      if (!field) return;
+      const isRtl = /^<div dir="rtl"/i.test(field.value);
+      const plain = field.value.replace(/^<div[^>]*>/i, '').replace(/<\/div>$/i, '');
+      if (isRtl) {
+        field.dir = 'auto';
+        field.style.textAlign = 'left';
+        field.value = plain;
+      } else {
+        field.dir = 'rtl';
+        field.style.textAlign = 'right';
+        field.value = `<div dir="rtl" class="arabic-text" style="text-align:right">${plain || 'اكتب الخيار هنا'}</div>`;
+      }
+      updateRealtimeQuestionPreview();
     }
 
     function syncEditorDOMToOptionsState() {
@@ -3288,7 +3506,14 @@
           <div class="editor-opt-row" style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px;">
             <div style="display:grid; grid-template-columns: 1fr 220px 40px; gap:10px; align-items:center;">
               <div>
-                <input type="text" class="form-control opt-text-input" oninput="updateRealtimeQuestionPreview()" value="${escapeHtml(o.OptionText || '')}" placeholder="${qType === 'MENJODOHKAN' ? 'Pernyataan Kolom Kiri #' + label : 'Teks Opsi / Pernyataan ' + label}">
+                <textarea rows="2" dir="auto" class="form-control opt-text-input" oninput="updateRealtimeQuestionPreview()" placeholder="${qType === 'MENJODOHKAN' ? 'Pernyataan Kolom Kiri #' + label : 'Teks Opsi / Pernyataan ' + label}">${escapeHtml(o.OptionText || '')}</textarea>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setOptionAlignment(this,'left')">Kiri</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setOptionAlignment(this,'center')">Tengah</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setOptionAlignment(this,'right')">Kanan</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="setOptionAlignment(this,'justify')">Justify</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="toggleOptionArabicRtl(this)" style="font-weight:700;">عربي (RTL)</button>
+                </div>
               </div>
               <div>${keyControlHtml}</div>
               <button type="button" class="btn btn-danger btn-sm" onclick="removeEditorOptionRow(${idx})"><i class="fa-solid fa-xmark"></i></button>
@@ -3331,6 +3556,7 @@
         ScoringMode: document.getElementById('mdlQScoringMode').value,
         QuestionText: document.getElementById('mdlQText').value.trim(),
         QuestionImageURL: document.getElementById('mdlQImageUrl').value.trim(),
+        ImagePosition: document.getElementById('mdlQImagePosition') ? document.getElementById('mdlQImagePosition').value : 'bottom',
         Discussion: document.getElementById('mdlQDiscussion').value.trim(),
         Options: finalOptions
       };
@@ -3676,7 +3902,7 @@
     function renderExamsTable() {
       const tbody = document.getElementById('examsTableBody');
       if (STATE.master.exams.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px;">Belum ada jadwal ujian.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px;">Belum ada jadwal ujian.</td></tr>';
         return;
       }
 
@@ -3701,8 +3927,9 @@
               <div style="font-size:11.5px; color:var(--text-muted);">${ex.QuestionCount} Soal (${ex.SelectionMethod})</div>
             </td>
             <td><code style="font-weight:800; color:var(--primary-dark);">${escapeHtml(ex.Token || '-')}</code></td>
+            <td style="max-width:180px;word-break:break-all;font-size:11px;">${ex.ManualExamURL ? `<a href="${escapeHtml(ex.ManualExamURL)}" target="_blank" rel="noopener">${escapeHtml(ex.ManualExamURL)}</a>` : '<span style="color:var(--text-muted)">Belum diisi</span>'}</td>
             <td style="font-size:12px;">
-              <div>KKM: <strong>${ex.KKM || 75}</strong></div>
+              <div>KKM: <strong>${ex.KKM || 75}</strong> | Maks. Non-Essay: <strong>${(ex.MaxNonEssayScore !== undefined && ex.MaxNonEssayScore !== null && ex.MaxNonEssayScore !== '') ? ex.MaxNonEssayScore : 100}</strong></div>
               <div>Nilai: ${String(ex.ShowScore).toUpperCase() === 'TRUE' ? 'Tampil' : 'Sembunyi'}</div>
               <div>Anti-Curang: <strong>${(parseInt(ex.MaxCheatViolations, 10) || 0) > 0 ? 'Stop ' + ex.MaxCheatViolations + 'x' : 'Peringatan'}</strong></div>
               ${(parseInt(ex.MinSubmitMinutes, 10) || 0) > 0 ? '<div>Min. Selesai: <strong>' + ex.MinSubmitMinutes + ' Menit</strong></div>' : ''}
@@ -3711,7 +3938,7 @@
             <td>
               <button class="btn btn-success btn-sm" onclick="launchTeacherExamPreview('EXAM', '${ex.ExamID}')" title="Preview Tampilan Siswa"><i class="fa-solid fa-eye"></i></button>
               <button class="btn btn-outline btn-sm" onclick="openExamModal('${ex.ExamID}')" title="Edit Ujian"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${ex.ExamID}')" title="Analisis Butir Soal"><i class="fa-solid fa-chart-Simple"></i> Analisis</button>
+              <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${ex.ExamID}')" title="Analisis Butir Soal"><i class="fa-solid fa-chart-simple"></i> Analisis</button>
               <button class="btn btn-danger btn-sm" onclick="confirmDeleteExam('${ex.ExamID}', '${escapeHtml(ex.ExamTitle)}')"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
@@ -3749,6 +3976,8 @@
         MaxAttempts: 1,
         MaxCheatViolations: 0,
         MinSubmitMinutes: 0,
+        ManualExamURL: '',
+        MaxNonEssayScore: 100,
         Token: Math.random().toString(36).substring(2, 8).toUpperCase(),
         ShowScore: 'TRUE',
         ShowDiscussion: 'FALSE',
@@ -3834,12 +4063,20 @@
             <input type="text" id="mdlExToken" class="form-control" value="${escapeHtml(ex.Token || '')}">
           </div>
           <div class="form-group">
+            <label>Link Ujian Manual (opsional, untuk kartu peserta)</label>
+            <input type="url" id="mdlExManualURL" class="form-control" value="${escapeHtml(ex.ManualExamURL || '')}" placeholder="https://...">
+          </div>
+          <div class="form-group">
             <label>Batas Maksimal Percobaan Siswa</label>
             <input type="number" id="mdlExAttempts" class="form-control" value="${ex.MaxAttempts || 1}" min="1">
           </div>
           <div class="form-group">
             <label>Standar KKM Ketuntasan</label>
             <input type="number" id="mdlExKKM" class="form-control" value="${ex.KKM || 75}" min="0" max="100">
+          </div>
+          <div class="form-group">
+            <label>Nilai Maksimal Soal Non-Essay (Skala 1-100)</label>
+            <input type="number" step="0.5" id="mdlExMaxNonEssay" class="form-control" value="${(ex.MaxNonEssayScore !== undefined && ex.MaxNonEssayScore !== null && ex.MaxNonEssayScore !== '') ? ex.MaxNonEssayScore : 100}" min="1" max="100" title="Nilai maksimal total seluruh soal selain Essay (PG, PGK, Menjodohkan, B/S).">
           </div>
           <div class="form-group">
             <label>Batas Maks. Kecurangan (0 = Hanya Peringatan)</label>
@@ -3937,9 +4174,11 @@
         QuestionCount: parseInt(document.getElementById('mdlExCount').value, 10) || 20,
         SelectedQuestionIDs: selectedManualQs,
         Token: document.getElementById('mdlExToken').value.trim(),
+        ManualExamURL: document.getElementById('mdlExManualURL').value.trim(),
         MaxAttempts: parseInt(document.getElementById('mdlExAttempts').value, 10) || 1,
         MaxCheatViolations: parseInt(document.getElementById('mdlExMaxCheat').value, 10) || 0,
         MinSubmitMinutes: parseInt(document.getElementById('mdlExMinSubmit').value, 10) || 0,
+        MaxNonEssayScore: parseFloat(document.getElementById('mdlExMaxNonEssay').value) || 100,
         KKM: parseFloat(document.getElementById('mdlExKKM').value) || 75,
         RandomizeQuestions: document.getElementById('mdlExRandQ').checked,
         RandomizeOptions: document.getElementById('mdlExRandOpt').checked,
@@ -4003,7 +4242,13 @@
       document.getElementById('printSchoolNameResults').textContent = STATE.settings.SCHOOL_NAME || '';
       document.getElementById('printSchoolAddressResults').textContent = STATE.settings.SCHOOL_ADDRESS || '';
       document.getElementById('printExamTitleResults').textContent =
-        `LAPORAN HASIL UJIAN: ${ex.ExamTitle} | MATA PELAJARAN: ${ex.SubjectName} | KKM: ${ex.KKM}`;
+        `LAPORAN HASIL UJIAN: ${ex.ExamTitle} | MATA PELAJARAN: ${ex.SubjectName} | KKM: ${ex.KKM} | MAKS. NON-ESSAY: ${(ex.MaxNonEssayScore !== undefined && ex.MaxNonEssayScore !== null && ex.MaxNonEssayScore !== '') ? ex.MaxNonEssayScore : 100}`;
+      const pPrinc = document.getElementById('printRepPrincipalName');
+      const pNip = document.getElementById('printRepPrincipalNip');
+      const pTch = document.getElementById('printRepTeacherName');
+      if (pPrinc) pPrinc.textContent = STATE.settings.PRINCIPAL_NAME || '-';
+      if (pNip) pNip.textContent = 'NIP. ' + (STATE.settings.PRINCIPAL_NIP || '-');
+      if (pTch) pTch.textContent = ex.TeacherName || (STATE.session ? STATE.session.FullName : '-');
 
       document.getElementById('repTotalParticipants').textContent = st.totalParticipants;
       document.getElementById('repAvgGrade').textContent = st.averageGrade;
@@ -4022,7 +4267,7 @@
           <td style="color:var(--danger); font-weight:700;">${r.WrongCount}</td>
           <td>${r.UnansweredCount}</td>
           <td>${r.TotalScoreObtained} / ${r.TotalMaxScore}</td>
-          <td><span class="badge badge-blue" style="font-size:13.5px;">${r.FinalGrade}</span></td>
+          <td class="final-grade-print"><strong>${Number(r.FinalGrade).toFixed(2)}</strong></td>
           <td>
             <span class="badge ${r.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-red'}">${escapeHtml(r.IsPassed)}</span>
           </td>
@@ -4524,10 +4769,12 @@
       document.getElementById('runnerQTypeBadge').textContent = typeLabels[q.QuestionType] || q.QuestionType;
       document.getElementById('runnerDoubtCheckbox').checked = Boolean(saved.isDoubt);
 
-      document.getElementById('runnerQuestionText').innerHTML = formatRichText(q.QuestionText);
-      document.getElementById('runnerQuestionImageBox').innerHTML = q.QuestionImageURL
-        ? `<img src="${escapeHtml(q.QuestionImageURL)}" alt="Gambar Soal" class="q-image-preview">`
-        : '';
+      document.getElementById('runnerQuestionText').innerHTML = renderQuestionWithImagePosition(
+        q.QuestionText,
+        q.QuestionImageURL || '',
+        q.ImagePosition || 'bottom'
+      );
+      document.getElementById('runnerQuestionImageBox').innerHTML = '';
 
       document.getElementById('btnPrevQuestion').disabled = (idx === 0);
       document.getElementById('btnNextQuestion').disabled = (idx === qs.length - 1);
@@ -4545,8 +4792,8 @@
           return `
             <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleSelectPGAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}')">
               <input type="radio" name="runnerPgOpt" ${selected ? 'checked' : ''} style="margin-top:4px; transform:scale(1.2);">
-              <div style="flex:1;">
-                <div><strong>${displayLabel}.</strong> ${formatRichText(opt.OptionText)}</div>
+              <div style="flex:1; min-width:0;">
+                <div dir="auto" class="${hasArabicText(opt.OptionText) ? 'arabic-text' : ''}"><strong>${displayLabel}.</strong> ${formatRichText(opt.OptionText)}</div>
                 ${imgHtml}
               </div>
             </div>
@@ -4564,8 +4811,8 @@
           return `
             <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleTogglePGKAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}')">
               <input type="checkbox" ${selected ? 'checked' : ''} style="margin-top:4px; transform:scale(1.2);">
-              <div style="flex:1;">
-                <div><strong>${displayLabel}.</strong> ${formatRichText(opt.OptionText)}</div>
+              <div style="flex:1; min-width:0;">
+                <div dir="auto" class="${hasArabicText(opt.OptionText) ? 'arabic-text' : ''}"><strong>${displayLabel}.</strong> ${formatRichText(opt.OptionText)}</div>
                 ${imgHtml}
               </div>
             </div>
@@ -4590,7 +4837,7 @@
                   const imgHtml = opt.OptionImageURL ? `<img src="${escapeHtml(opt.OptionImageURL)}" style="max-height:100px; display:block; margin-top:6px;">` : '';
                   return `
                     <tr>
-                      <td>
+                      <td dir="auto" class="${hasArabicText(opt.OptionText) ? 'arabic-text' : ''}">
                         <strong>${escapeHtml(opt.OptionLabel)}.</strong> ${formatRichText(opt.OptionText)}
                         ${imgHtml}
                       </td>
@@ -4628,7 +4875,7 @@
                   return `
                     <tr>
                       <td><strong>${escapeHtml(opt.OptionLabel)}</strong></td>
-                      <td>${formatRichText(opt.OptionText)}${imgHtml}</td>
+                      <td dir="auto" class="${hasArabicText(opt.OptionText) ? 'arabic-text' : ''}">${formatRichText(opt.OptionText)}${imgHtml}</td>
                       <td style="text-align:center;">
                         <input type="radio" name="bs_${q.QuestionID}_${opt.OptionLabel}" ${chosen === 'BENAR' ? 'checked' : ''} onchange="handleSelectBSAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}', 'BENAR')" style="transform:scale(1.3); cursor:pointer;">
                       </td>
@@ -4737,7 +4984,7 @@
           if (typeof res.remainingSeconds === 'number') {
             STATE.examRunner.remainingSeconds = res.remainingSeconds;
           }
-          indicator.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
+          indicator.innerHTML = '<i class="fa-solid fa-circle-check"></i> Jawaban Tersimpan Otomatis';
         } else if (res && res.code === 'TIME_EXPIRED') {
           handleAutoTimeoutSubmit();
         }
@@ -4920,9 +5167,45 @@
             <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${m.StudentID}', '${escapeHtml(m.StudentName)}')">
               <i class="fa-solid fa-unlock-keyhole"></i> Reset Login
             </button>
+            ${(STATE.session && STATE.session.IsAdmin !== false) ? `<button class="btn btn-danger btn-sm" onclick="handleResetCheatViolations('${m.ParticipantID}', '${escapeHtml(m.StudentName)}')">
+              <i class="fa-solid fa-rotate-left"></i> Reset Pelanggaran
+            </button>` : ''}
           </td>
         </tr>
       `).join('');
+    }
+
+    async function clearAllLoginHistory() {
+      const examSel = document.getElementById('monitoringExamSelect');
+      const examId = examSel ? examSel.value : '';
+      const scopeLabel = examId ? 'pada ujian yang dipilih' : 'untuk SEMUA ujian';
+      if (!confirm(`Bersihkan sesi login aktif (Reset Login massal) dan kosongkan tampilan monitoring ${scopeLabel}? Nilai & laporan hasil ujian tetap aman.`)) return;
+      const res = await callBackend('clearLoginHistory', [STATE.token, '', examId], 'Membersihkan sesi login & tampilan monitoring...');
+      showToast(res.message || 'Selesai', res.success ? 'success' : 'error');
+      if (res && res.success) {
+        await refreshTeacherData();
+        await loadMonitoringData();
+      }
+    }
+    async function handleResetCheatViolations(participantId, studentName) {
+      if (!confirm(`Reset pelanggaran dan percobaan lama untuk ${studentName}? Jawaban dan hasil percobaan ini akan dihapus.`)) return;
+      const res = await callBackend('resetExamCheatViolations', [STATE.token, participantId], 'Mereset pelanggaran siswa...');
+      showToast(res.message || 'Selesai', res.success ? 'success' : 'error');
+      if (res.success) { refreshTeacherData(); loadMonitoringData(); }
+    }
+    async function clearSelectedExamReport() {
+      const examId = document.getElementById('reportExamSelect').value;
+      if (!examId) { showToast('Pilih ujian terlebih dahulu.', 'warning'); return; }
+      if (!confirm('Hapus hasil, jawaban, peserta, pelanggaran, dan analisis untuk ujian ini? Konfigurasi ujian tetap ada.')) return;
+      const res = await callBackend('clearExamReports', [STATE.token, examId], 'Menghapus laporan ujian...');
+      showToast(res.message || 'Selesai', res.success ? 'success' : 'error');
+      if (res.success) { document.getElementById('reportContentContainer').classList.add('hidden'); refreshTeacherData(); }
+    }
+    async function clearAllExamReports() {
+      if (!confirm('Hapus laporan SELURUH ujian secara permanen? Jadwal ujian dan bank soal tetap dipertahankan.')) return;
+      const res = await callBackend('clearExamReports', [STATE.token, ''], 'Menghapus seluruh laporan...');
+      showToast(res.message || 'Selesai', res.success ? 'success' : 'error');
+      if (res.success) { document.getElementById('reportContentContainer').classList.add('hidden'); refreshTeacherData(); }
     }
 
     function openCheatLogDetailModal(idx) {
@@ -4966,7 +5249,7 @@
       document.body.classList.remove('printing-custom-area');
     });
 
-    function generateExamCardsPreview() {
+    async function generateExamCardsPreview() {
       const clsId = document.getElementById('printCardClassSelect').value;
       const list = STATE.master.students.filter(s => !clsId || String(s.ClassID) === String(clsId));
       if (list.length === 0) {
@@ -4975,6 +5258,19 @@
       }
 
       const s = STATE.settings || {};
+      let credentialMap = {};
+      const resetPwChk = document.getElementById('printCardResetPassword');
+      if (resetPwChk && resetPwChk.checked) {
+        if (!clsId) { showToast('Pilih satu kelas tertentu sebelum membuat password baru.', 'warning'); return; }
+        if (!confirm('Buat password baru untuk seluruh siswa di kelas ini? Password lama akan diganti.')) return;
+        const pwRes = await callBackend('resetStudentPasswords', [STATE.token, clsId], 'Membuat password baru siswa...');
+        if (!pwRes || !pwRes.success) { showToast((pwRes && pwRes.message) ? pwRes.message : 'Gagal membuat password.', 'error'); return; }
+        (pwRes.credentials || []).forEach(c => credentialMap[c.StudentID] = c.Password);
+      }
+      const cardExamSel = document.getElementById('printCardExamSelect');
+      const cardExamId = cardExamSel ? cardExamSel.value : '';
+      const cardExam = STATE.master.exams.find(e => String(e.ExamID) === String(cardExamId));
+      const cardUrl = (cardExam && cardExam.ManualExamURL) ? cardExam.ManualExamURL : '';
       const html = `<div class="print-card-grid">` + list.map(st => `
         <div class="exam-card-item">
           <div style="display:flex; align-items:center; gap:10px; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:8px;">
@@ -4990,7 +5286,8 @@
             <tr><td>NIS / NISN</td><td>: ${escapeHtml(st.NIS)} / ${escapeHtml(st.NISN || '-')}</td></tr>
             <tr><td>Kelas</td><td>: <strong>${escapeHtml(st.ClassName)}</strong></td></tr>
             <tr><td>Username</td><td>: <code style="font-weight:700;">${escapeHtml(st.Username)}</code></td></tr>
-            <tr><td>Password</td><td>: <em>(Sesuai NIS / Akun Siswa)</em></td></tr>
+            <tr><td>Password</td><td>: <code style="font-weight:700;">${escapeHtml(credentialMap[st.StudentID] || 'Tidak diterbitkan')}</code></td></tr>
+            ${cardUrl ? `<tr><td>Link Ujian</td><td>: <span style="word-break:break-all;">${escapeHtml(cardUrl)}</span></td></tr>` : ''}
           </table>
           <div style="margin-top:10px; text-align:right; font-size:10.5px;">
             <div>Kepala Sekolah,</div>
@@ -5083,6 +5380,7 @@
       syncEditorDOMToOptionsState();
       const qText = document.getElementById('mdlQText') ? document.getElementById('mdlQText').value : '';
       const qImg = document.getElementById('mdlQImageUrl') ? document.getElementById('mdlQImageUrl').value : '';
+      const qImgPos = document.getElementById('mdlQImagePosition') ? document.getElementById('mdlQImagePosition').value : 'bottom';
       const qType = document.getElementById('mdlQType') ? document.getElementById('mdlQType').value : 'PG';
       const opts = window._editorCurrentOptions || [];
 
@@ -5091,15 +5389,19 @@
         : opts.map(o => {
         const lbl = escapeHtml(o.OptionLabel);
         const txt = formatRichText(o.OptionText);
+        const isArOpt = hasArabicText(o.OptionText);
         const oImg = o.OptionImageURL ? `<br><img src="${escapeHtml(o.OptionImageURL)}" style="max-height:110px; border-radius:4px; margin-top:4px;">` : '';
         const pair = (qType === 'MENJODOHKAN' || qType === 'BENAR_SALAH') ? ` &rarr; <span class="badge badge-blue">${escapeHtml(o.PairText)}</span>` : '';
         const badge = (String(o.IsCorrect).toUpperCase() === 'TRUE' && (qType === 'PG' || qType === 'PGK')) ? ' <span class="badge badge-green">Kunci</span>' : '';
-        return `<div style="padding:7px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:6px; background:#f8fafc;"><b>${lbl}.</b> ${txt}${pair}${badge}${oImg}</div>`;
+        return `<div dir="auto" class="${isArOpt ? 'arabic-text' : ''}" style="padding:7px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:6px; background:#f8fafc;"><b>${lbl}.</b> ${txt}${pair}${badge}${oImg}</div>`;
       }).join('');
 
+      const qContentHtml = qText
+        ? renderQuestionWithImagePosition(qText, qImg, qImgPos, 'max-height:180px;')
+        : (qImg ? `<img src="${escapeHtml(qImg)}" style="max-height:180px; border-radius:6px; margin-bottom:10px; display:block; border:1px solid var(--border);">` : '<em style="color:var(--text-muted);">Ketik teks soal di atas untuk melihat tampilan realtime siswa...</em>');
+
       previewBox.innerHTML = `
-        <div style="font-size:14.5px; line-height:1.6; margin-bottom:10px; white-space:pre-line;">${formatRichText(qText) || '<em style="color:var(--text-muted);">Ketik teks soal di atas untuk melihat tampilan realtime siswa...</em>'}</div>
-        ${qImg ? `<img src="${escapeHtml(qImg)}" style="max-height:180px; border-radius:6px; margin-bottom:10px; display:block; border:1px solid var(--border);">` : ''}
+        <div style="font-size:14.5px; line-height:1.6; margin-bottom:10px;">${qContentHtml}</div>
         <div>${optsHtml}</div>
       `;
       renderMathJax(previewBox);
@@ -5279,6 +5581,7 @@
           QuestionType: raw.QuestionType,
           QuestionText: raw.QuestionText || '',
           QuestionImageURL: raw.QuestionImageURL || '',
+          ImagePosition: raw.ImagePosition || 'bottom',
           Options: opts,
           MatchingChoices: matchingChoices
         };
